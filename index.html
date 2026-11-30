@@ -1,0 +1,771 @@
+<!DOCTYPE html>
+<html lang="en" style="color-scheme: dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#000000" />
+    <title>Status · StaySecure</title>
+    <link rel="icon" href="./assets/favicon.ico" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              canvas: "#000000",
+              panel: "#0a0a0a",
+              muted: "#141414",
+            },
+            fontFamily: {
+              sans: ['"Manrope"', "ui-sans-serif", "system-ui", "sans-serif"],
+            },
+            borderRadius: {
+              ss: "2px",
+            },
+          },
+        },
+      };
+    </script>
+    <style>
+      :root {
+        --ds-canvas: #000000;
+        --ds-panel: #0a0a0a;
+        --ds-muted-panel: #141414;
+        --ds-border: rgb(255 255 255 / 0.1);
+        --ds-border-soft: rgb(255 255 255 / 0.15);
+        --ds-lift-1: rgb(255 255 255 / 0.03);
+        --ds-lift-2: rgb(255 255 255 / 0.04);
+        --ds-lift-3: rgb(255 255 255 / 0.06);
+        --ds-fg: #ffffff;
+        --ds-fg-80: rgb(255 255 255 / 0.8);
+        --ds-fg-70: rgb(255 255 255 / 0.7);
+        --ds-fg-55: rgb(255 255 255 / 0.55);
+        --ds-fg-45: rgb(255 255 255 / 0.45);
+        --ds-fg-35: rgb(255 255 255 / 0.35);
+        --ds-fg-25: rgb(255 255 255 / 0.25);
+        --ds-ok: #34d399;
+        --ds-degraded: #fbbf24;
+        --ds-down: #f87171;
+      }
+
+      html,
+      body {
+        background: #000 !important;
+        color: #fff;
+      }
+
+      .site-noise {
+        pointer-events: none;
+        position: fixed;
+        inset: 0;
+        z-index: 70;
+        width: 100%;
+        height: 100%;
+        opacity: 0.22;
+        mix-blend-mode: overlay;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .site-noise {
+          opacity: 0.14;
+        }
+
+        .pulse-dot {
+          animation: none !important;
+        }
+      }
+
+      .pulse-dot {
+        animation: ds-breathe 1440ms ease-in-out infinite;
+      }
+
+      @keyframes ds-breathe {
+        0%,
+        100% {
+          opacity: 0.45;
+        }
+        55% {
+          opacity: 1;
+        }
+      }
+
+      .enter {
+        animation: dashboard-enter 377ms ease-out both;
+      }
+
+      .history-day-btn {
+        cursor: pointer;
+      }
+
+      .history-day:hover .history-day-btn,
+      .history-day:focus-within .history-day-btn {
+        opacity: 1 !important;
+      }
+
+      @keyframes dashboard-enter {
+        from {
+          opacity: 0;
+          transform: translateY(8px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+    </style>
+  </head>
+  <body class="bg-canvas font-sans text-white antialiased">
+    <div class="site-noise" aria-hidden="true">
+      <svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%">
+        <filter id="noise">
+          <feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="4" stitchTiles="stitch" />
+        </filter>
+        <rect width="100%" height="100%" filter="url(#noise)" opacity="0.55" />
+      </svg>
+    </div>
+
+    <div id="root"></div>
+
+    <script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/@babel/standalone@7.26.9/babel.min.js" crossorigin></script>
+
+    <script type="text/babel">
+      const { useState, useEffect, useCallback } = React;
+
+      const HEALTH_URL = "https://staysecure.sh/api/health";
+      const POLL_MS = 30000;
+
+      const STATUS_META = {
+        ok: { label: "Operational", color: "var(--ds-ok)", bg: "rgba(52, 211, 153, 0.08)", border: "rgba(52, 211, 153, 0.25)" },
+        degraded: { label: "Degraded", color: "var(--ds-degraded)", bg: "rgba(251, 191, 36, 0.08)", border: "rgba(251, 191, 36, 0.25)" },
+        down: { label: "Outage", color: "var(--ds-down)", bg: "rgba(248, 113, 113, 0.08)", border: "rgba(248, 113, 113, 0.25)" },
+      };
+
+      const COMPONENT_LABELS = {
+        database: "Database",
+        cache: "Cache",
+        queue: "Queue",
+        notifications: "Notifications",
+        server: "Server",
+        agents: "Agents",
+      };
+
+      function statusMeta(status) {
+        return STATUS_META[status] || STATUS_META.down;
+      }
+
+      function formatTime(iso) {
+        if (!iso) return "—";
+        try {
+          return new Intl.DateTimeFormat(undefined, {
+            dateStyle: "medium",
+            timeStyle: "short",
+          }).format(new Date(iso));
+        } catch {
+          return iso;
+        }
+      }
+
+      function formatDayLabel(date) {
+        return new Intl.DateTimeFormat(undefined, {
+          weekday: "short",
+          month: "short",
+          day: "numeric",
+          year: "numeric",
+        }).format(date);
+      }
+
+      function startOfUtcDay(date) {
+        return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+      }
+
+      function dayOverlapsRange(dayStart, rangeStart, rangeEnd) {
+        const dayEnd = new Date(dayStart);
+        dayEnd.setUTCHours(23, 59, 59, 999);
+        if (rangeStart > dayEnd) return false;
+        if (rangeEnd && rangeEnd < dayStart) return false;
+        return true;
+      }
+
+      function buildThirtyDayHistory(incidents = [], outage = false) {
+        const today = startOfUtcDay(new Date());
+        const days = [];
+
+        for (let offset = 29; offset >= 0; offset -= 1) {
+          const day = new Date(today);
+          day.setUTCDate(today.getUTCDate() - offset);
+
+          let level = "ok";
+          const dayIncidents = [];
+
+          for (const incident of incidents) {
+            if (!incident || !incident.started_at) continue;
+
+            const startedAt = new Date(incident.started_at);
+            if (Number.isNaN(startedAt.getTime())) continue;
+
+            const resolvedAt = incident.resolved_at
+              ? new Date(incident.resolved_at)
+              : incident.status === "in_progress"
+                ? new Date()
+                : null;
+
+            if (resolvedAt && Number.isNaN(resolvedAt.getTime())) continue;
+            if (!dayOverlapsRange(day, startedAt, resolvedAt)) continue;
+
+            dayIncidents.push(incident);
+
+            if (incident.impact === "outage") {
+              level = "down";
+            } else if (incident.impact === "degraded" && level !== "down") {
+              level = "degraded";
+            }
+          }
+
+          if (offset === 0 && outage) {
+            level = "down";
+          }
+
+          days.push({
+            date: day,
+            level,
+            label: formatDayLabel(day),
+            incidents: dayIncidents,
+          });
+        }
+
+        return days;
+      }
+
+      function HistoryDay({ day, levelColor, levelLabel }) {
+        const [open, setOpen] = useState(false);
+        const hasIncidents = day.incidents.length > 0;
+        const stateCopy =
+          day.level === "ok"
+            ? "No incidents"
+            : day.level === "degraded"
+              ? "Degraded performance"
+              : "Service outage";
+
+        return (
+          <div
+            className="history-day relative"
+            onMouseEnter={() => setOpen(true)}
+            onMouseLeave={() => setOpen(false)}
+            onFocus={() => setOpen(true)}
+            onBlur={() => setOpen(false)}
+          >
+            <button
+              type="button"
+              className="history-day-btn aspect-square min-h-[8px] w-full rounded-ss border border-white/10 outline-none transition duration-150 ease-out hover:z-10 hover:scale-125 hover:border-white/40 hover:brightness-125 focus-visible:z-10 focus-visible:scale-125 focus-visible:border-white/50 focus-visible:brightness-125"
+              style={{
+                background: levelColor[day.level],
+                opacity: day.level === "ok" ? 0.7 : 1,
+              }}
+              aria-label={`${day.label}: ${stateCopy}`}
+            />
+
+            {open && (
+              <div
+                role="tooltip"
+                className="pointer-events-none absolute bottom-[calc(100%+8px)] left-1/2 z-30 w-max max-w-[233px] -translate-x-1/2 rounded-ss border border-white/15 bg-[#0a0a0a] px-[13px] py-[10px] shadow-[0_8px_24px_rgba(0,0,0,0.55)]"
+              >
+                <p className="text-[13px] font-medium text-white/80">{day.label}</p>
+                <div className="mt-[5px] flex items-center gap-[8px]">
+                  <span
+                    className="inline-block h-[8px] w-[8px] rounded-ss"
+                    style={{ background: levelColor[day.level] }}
+                  />
+                  <p className="text-[13px]" style={{ color: levelColor[day.level] }}>
+                    {levelLabel[day.level]}
+                  </p>
+                </div>
+                <p className="mt-[5px] text-[12px] text-white/45">
+                  {hasIncidents
+                    ? day.incidents.map((incident) => incident.title).join(" · ")
+                    : "No incidents"}
+                </p>
+                <span className="absolute left-1/2 top-full h-0 w-0 -translate-x-1/2 border-x-[5px] border-t-[5px] border-x-transparent border-t-white/15" />
+              </div>
+            )}
+          </div>
+        );
+      }
+
+      function HistoryStrip({ incidents = [], outage = false }) {
+        const days = buildThirtyDayHistory(incidents, outage);
+        const levelColor = {
+          ok: "var(--ds-ok)",
+          degraded: "var(--ds-degraded)",
+          down: "var(--ds-down)",
+        };
+        const levelLabel = {
+          ok: "Operational",
+          degraded: "Degraded",
+          down: "Outage",
+        };
+
+        return (
+          <div className="mt-[21px]">
+            <div className="flex items-center justify-between gap-[13px]">
+              <p className="text-[13px] text-white/45">Last 30 days</p>
+              <div className="flex items-center gap-[13px] text-[10px] text-white/35">
+                <span className="inline-flex items-center gap-[5px]">
+                  <span className="inline-block h-[8px] w-[8px] rounded-ss" style={{ background: levelColor.ok }} />
+                  OK
+                </span>
+                <span className="inline-flex items-center gap-[5px]">
+                  <span className="inline-block h-[8px] w-[8px] rounded-ss" style={{ background: levelColor.degraded }} />
+                  Degraded
+                </span>
+                <span className="inline-flex items-center gap-[5px]">
+                  <span className="inline-block h-[8px] w-[8px] rounded-ss" style={{ background: levelColor.down }} />
+                  Outage
+                </span>
+              </div>
+            </div>
+            <div
+              className="mt-[13px] grid gap-[3px]"
+              style={{ gridTemplateColumns: "repeat(30, minmax(0, 1fr))" }}
+              aria-label="Status history for the last 30 days"
+            >
+              {days.map((day) => (
+                <HistoryDay
+                  key={day.date.toISOString()}
+                  day={day}
+                  levelColor={levelColor}
+                  levelLabel={levelLabel}
+                />
+              ))}
+            </div>
+          </div>
+        );
+      }
+
+      function StatusDot({ status, size = 8 }) {
+        const meta = statusMeta(status);
+        return (
+          <span
+            className="pulse-dot inline-block rounded-full"
+            style={{
+              width: size,
+              height: size,
+              background: meta.color,
+              boxShadow: `0 0 0 3px ${meta.bg}`,
+            }}
+            aria-hidden="true"
+          />
+        );
+      }
+
+      function Header() {
+        return (
+          <header className="sticky top-0 z-50 border-b border-white/10 bg-black/90 backdrop-blur-sm">
+            <div className="mx-auto flex h-[55px] max-w-[55rem] items-center justify-between px-[21px]">
+              <div className="flex items-center gap-[13px]">
+                <a href="https://staysecure.sh" aria-label="StaySecure home">
+                  <img src="./assets/logo-w.svg" alt="StaySecure" className="h-[21px] w-auto" />
+                </a>
+                <span className="text-white/25" aria-hidden="true">
+                  |
+                </span>
+                <span className="text-[13px] font-medium text-white/45">Status</span>
+              </div>
+              <a
+                href="https://www.staysecure.sh"
+                target="_blank"
+                rel="noreferrer"
+                className="text-[13px] text-white/55 transition-colors hover:text-white/80"
+              >
+                www.staysecure.sh
+              </a>
+            </div>
+          </header>
+        );
+      }
+
+      function OverallBanner({ data, loading, error }) {
+        if (loading && !data) {
+          return (
+            <section className="enter rounded-ss border border-white/10 bg-panel p-[34px]">
+              <div className="h-[13px] w-[89px] animate-pulse bg-white/[0.06]" />
+              <div className="mt-[13px] h-[34px] w-[233px] animate-pulse bg-white/[0.06]" />
+              <div className="mt-[8px] h-[13px] w-[144px] animate-pulse bg-white/[0.04]" />
+            </section>
+          );
+        }
+
+        if (error && !data) {
+          return (
+            <section
+              className="enter rounded-ss border p-[34px]"
+              style={{
+                borderColor: STATUS_META.down.border,
+                background: STATUS_META.down.bg,
+              }}
+            >
+              <p className="text-[13px] font-medium text-white/55">Status</p>
+              <h1 className="mt-[8px] text-[34px] font-semibold leading-none tracking-tight text-white sm:text-[55px]">
+                Unable to reach health API
+              </h1>
+              <p className="mt-[13px] max-w-[34rem] text-[13px] leading-relaxed text-white/55">
+                {error}
+              </p>
+            </section>
+          );
+        }
+
+        const status = data?.outage ? "down" : data?.status || "down";
+        const meta = statusMeta(status);
+        const headline =
+          status === "ok"
+            ? "All systems operational"
+            : status === "degraded"
+              ? "Some systems are degraded"
+              : "Service disruption";
+
+        return (
+          <section
+            className="enter rounded-ss border p-[34px]"
+            style={{ borderColor: meta.border, background: meta.bg }}
+          >
+            <div className="flex flex-wrap items-center gap-[8px]">
+              <StatusDot status={status} size={10} />
+              <p className="text-[13px] font-medium" style={{ color: meta.color }}>
+                {meta.label}
+              </p>
+            </div>
+            <h1 className="mt-[13px] text-[34px] font-semibold leading-none tracking-tight text-white sm:text-[55px]">
+              {headline}
+            </h1>
+            <p className="mt-[13px] text-[13px] text-white/55">
+              Last checked {formatTime(data?.checked_at)}
+              {typeof data?.latency_ms === "number" ? ` · ${data.latency_ms.toFixed(1)} ms` : ""}
+            </p>
+            <HistoryStrip
+              incidents={data?.incidents || []}
+              outage={Boolean(data?.outage)}
+            />
+          </section>
+        );
+      }
+
+      const AGENT_ICONS = {
+        rook: "./assets/rook-w.png",
+        pawn: "./assets/pawn-w.png",
+      };
+
+      const AGENT_ORDER = ["rook", "pawn"];
+
+      function VersionBadge({ version }) {
+        if (!version) {
+          return (
+            <span className="rounded-ss border border-white/10 bg-white/[0.04] px-[8px] py-[3px] text-[10px] font-medium text-white/45">
+              No version
+            </span>
+          );
+        }
+
+        return (
+          <span className="rounded-ss border border-white/10 bg-white/[0.06] px-[8px] py-[3px] text-[10px] font-medium text-white/55">
+            v{version}
+          </span>
+        );
+      }
+
+      function StatusRow({ title, subtitle, status, leading }) {
+        const meta = statusMeta(status);
+
+        return (
+          <div className="flex items-center justify-between gap-[13px] py-[13px]">
+            <div className="flex min-w-0 items-center gap-[13px]">
+              {leading}
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-[8px]">
+                  <p className="text-[13px] font-medium text-white/80">{title}</p>
+                  {subtitle}
+                </div>
+              </div>
+            </div>
+            <div className="flex shrink-0 items-center gap-[8px]">
+              <StatusDot status={status} />
+              <span className="text-[13px]" style={{ color: meta.color }}>
+                {meta.label}
+              </span>
+            </div>
+          </div>
+        );
+      }
+
+      function PlatformPanel({ components, loading, onRefresh, refreshing }) {
+        const platformKeys = ["database", "cache", "queue", "notifications", "server"];
+
+        return (
+          <section className="enter rounded-ss border border-white/10 bg-panel p-[21px]">
+            <div className="flex items-center justify-between gap-[13px]">
+              <h2 className="text-[13px] font-semibold text-white/80">Platform</h2>
+              <button
+                type="button"
+                onClick={onRefresh}
+                disabled={loading || refreshing}
+                className="rounded-ss border border-white/10 bg-white/[0.03] px-[13px] py-[8px] text-[13px] text-white/55 transition-colors hover:border-white/20 hover:text-white/80 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Refresh
+              </button>
+            </div>
+            <div className="mt-[21px] divide-y divide-white/10 border-t border-white/10">
+              {loading
+                ? platformKeys.map((key) => (
+                    <div key={key} className="flex items-center justify-between gap-[13px] py-[13px]">
+                      <div className="h-[13px] w-[89px] animate-pulse bg-white/[0.06]" />
+                      <div className="h-[13px] w-[55px] animate-pulse bg-white/[0.04]" />
+                    </div>
+                  ))
+                : platformKeys.map((key) => {
+                    const component = components?.[key];
+                    const latency =
+                      typeof component?.latency_ms === "number"
+                        ? `${component.latency_ms.toFixed(1)} ms`
+                        : null;
+
+                    return (
+                      <StatusRow
+                        key={key}
+                        title={COMPONENT_LABELS[key] || key}
+                        status={component?.status || "down"}
+                        subtitle={
+                          latency ? (
+                            <span className="rounded-ss border border-white/10 bg-white/[0.04] px-[8px] py-[3px] text-[10px] font-medium text-white/45">
+                              {latency}
+                            </span>
+                          ) : null
+                        }
+                      />
+                    );
+                  })}
+            </div>
+          </section>
+        );
+      }
+
+      function AgentsPanel({ agentsComponent }) {
+        const status = agentsComponent?.status || "down";
+        const meta = statusMeta(status);
+        const agents = [...(agentsComponent?.agents || [])].sort((a, b) => {
+          const ai = AGENT_ORDER.indexOf(a.slug);
+          const bi = AGENT_ORDER.indexOf(b.slug);
+          const aRank = ai === -1 ? 99 : ai;
+          const bRank = bi === -1 ? 99 : bi;
+          if (aRank !== bRank) return aRank - bRank;
+          return String(a.name || "").localeCompare(String(b.name || ""));
+        });
+
+        return (
+          <section className="enter rounded-ss border border-white/10 bg-panel p-[21px]">
+            <div className="flex items-center justify-between gap-[13px]">
+              <h2 className="text-[13px] font-semibold text-white/80">Agents</h2>
+              <div className="flex items-center gap-[8px]">
+                <StatusDot status={status} />
+                <span className="text-[13px]" style={{ color: meta.color }}>
+                  {meta.label}
+                </span>
+              </div>
+            </div>
+            <div className="mt-[21px] divide-y divide-white/10 border-t border-white/10">
+              {agents.length === 0 ? (
+                <p className="py-[13px] text-[13px] text-white/45">No agents reported.</p>
+              ) : (
+                agents.map((agent) => {
+                  const icon = AGENT_ICONS[agent.slug];
+
+                  return (
+                    <StatusRow
+                      key={agent.slug}
+                      title={agent.name}
+                      status={agent.status}
+                      leading={
+                        icon ? (
+                          <img
+                            src={icon}
+                            alt=""
+                            width="21"
+                            height="21"
+                            className="h-[21px] w-[21px] shrink-0 object-contain"
+                          />
+                        ) : (
+                          <span className="flex h-[21px] w-[21px] shrink-0 items-center justify-center rounded-ss border border-white/10 bg-white/[0.04] text-[10px] text-white/45">
+                            {(agent.name || "?").slice(0, 1)}
+                          </span>
+                        )
+                      }
+                      subtitle={<VersionBadge version={agent.latest_version} />}
+                    />
+                  );
+                })
+              )}
+            </div>
+          </section>
+        );
+      }
+
+      function IncidentsPanel({ incidents = [], outage }) {
+        return (
+          <section className="enter rounded-ss border border-white/10 bg-panel p-[21px]">
+            <div className="flex items-center justify-between gap-[13px]">
+              <h2 className="text-[13px] font-semibold text-white/80">Incidents</h2>
+              {outage && (
+                <span className="text-[13px] font-medium" style={{ color: "var(--ds-down)" }}>
+                  Outage declared
+                </span>
+              )}
+            </div>
+
+            {incidents.length === 0 ? (
+              <p className="mt-[21px] border-t border-white/10 pt-[21px] text-[13px] text-white/45">
+                No incidents reported.
+              </p>
+            ) : (
+              <ul className="mt-[21px] space-y-[13px] border-t border-white/10 pt-[21px]">
+                {incidents.map((incident) => {
+                  const impact = incident.impact === "outage" ? "down" : incident.impact === "degraded" ? "degraded" : "ok";
+                  const meta = statusMeta(impact);
+                  const statusLabel =
+                    incident.status === "resolved" ? "Resolved" : "In progress";
+
+                  return (
+                    <li
+                      key={incident.id}
+                      className="rounded-ss border border-white/10 bg-white/[0.03] p-[21px]"
+                    >
+                      <div className="flex flex-wrap items-center gap-[8px]">
+                        <StatusDot status={impact} />
+                        <span className="text-[13px] font-medium" style={{ color: meta.color }}>
+                          {statusLabel}
+                        </span>
+                        <span className="text-[13px] text-white/25">·</span>
+                        <span className="text-[13px] text-white/45">{meta.label}</span>
+                      </div>
+                      <h3 className="mt-[13px] text-[21px] font-semibold leading-snug text-white">
+                        {incident.title}
+                      </h3>
+                      <p className="mt-[8px] max-w-[34rem] text-[13px] leading-relaxed text-white/55">
+                        {incident.summary}
+                      </p>
+                      <p className="mt-[13px] text-[13px] text-white/35">
+                        Started {formatTime(incident.started_at)}
+                        {incident.updated_at ? ` · Updated ${formatTime(incident.updated_at)}` : ""}
+                        {incident.resolved_at ? ` · Resolved ${formatTime(incident.resolved_at)}` : ""}
+                      </p>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+        );
+      }
+
+      function Footer() {
+        return (
+          <footer className="mt-[55px] border-t border-white/10 py-[34px]">
+            <div className="mx-auto max-w-[55rem] px-[21px] text-center">
+              <p className="text-[13px] text-white/35">
+                © 2026 StaySecure. made with thinking and coffee ☕
+              </p>
+            </div>
+          </footer>
+        );
+      }
+
+      function App() {
+        const [data, setData] = useState(null);
+        const [error, setError] = useState(null);
+        const [loading, setLoading] = useState(true);
+        const [refreshing, setRefreshing] = useState(false);
+
+        const load = useCallback(async (isRefresh = false) => {
+          if (isRefresh) setRefreshing(true);
+          else setLoading(true);
+
+          try {
+            const response = await fetch(HEALTH_URL, {
+              headers: { Accept: "application/json" },
+              cache: "no-store",
+            });
+            const payload = await response.json();
+            if (!payload || typeof payload !== "object") {
+              throw new Error("Unexpected health response");
+            }
+            setData(payload);
+            setError(null);
+          } catch (err) {
+            setError(err?.message || "Failed to load status");
+          } finally {
+            setLoading(false);
+            setRefreshing(false);
+          }
+        }, []);
+
+        useEffect(() => {
+          load(false);
+          const id = setInterval(() => load(true), POLL_MS);
+          return () => clearInterval(id);
+        }, [load]);
+
+        const components = data?.components || {};
+
+        return (
+          <div className="relative z-10 min-h-screen">
+            <Header />
+            <main className="mx-auto max-w-[55rem] px-[21px] py-[34px] sm:py-[55px]">
+              <OverallBanner data={data} loading={loading} error={error} />
+
+              <div className="mt-[34px]">
+                <PlatformPanel
+                  components={components}
+                  loading={loading && !data}
+                  refreshing={refreshing}
+                  onRefresh={() => load(true)}
+                />
+              </div>
+
+              <div className="mt-[13px]">
+                {loading && !data ? (
+                  <div className="rounded-ss border border-white/10 bg-panel p-[21px]">
+                    <div className="h-[13px] w-[55px] animate-pulse bg-white/[0.06]" />
+                    <div className="mt-[21px] h-[34px] animate-pulse bg-white/[0.04]" />
+                  </div>
+                ) : (
+                  <AgentsPanel agentsComponent={components.agents} />
+                )}
+              </div>
+
+              <div className="mt-[13px]">
+                {loading && !data ? (
+                  <div className="rounded-ss border border-white/10 bg-panel p-[21px]">
+                    <div className="h-[13px] w-[89px] animate-pulse bg-white/[0.06]" />
+                    <div className="mt-[21px] h-[34px] animate-pulse bg-white/[0.04]" />
+                  </div>
+                ) : (
+                  <IncidentsPanel incidents={data?.incidents || []} outage={Boolean(data?.outage)} />
+                )}
+              </div>
+            </main>
+            <Footer />
+          </div>
+        );
+      }
+
+      const root = ReactDOM.createRoot(document.getElementById("root"));
+      root.render(<App />);
+    </script>
+  </body>
+</html>
