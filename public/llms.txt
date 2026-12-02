@@ -1,0 +1,54 @@
+# StaySecure status
+
+> The live state of StaySecure's services, for agents and their developers. Read it when a StaySecure MCP tool or API call fails, before you retry or report a problem.
+
+Human page: https://status.staysecure.sh  
+Product index: https://staysecure.sh/llms.txt  
+MCP docs: https://staysecure.sh/docs/mcp.md  
+REST API docs: https://staysecure.sh/docs/rest-api.md
+
+## Read the state
+
+One public JSON endpoint, no key required. The status page refreshes it about every 30 seconds. Every timestamp is UTC in ISO 8601. The page's 30-day history bars run midnight to midnight UTC.
+
+- [Health](https://staysecure.sh/api/health): overall state, every component, and incidents
+  - HTTP `200` when overall `status` is `ok` or `degraded`
+  - HTTP `503` when overall `status` is `down` (or a declared outage)
+  - Top-level `status`: `ok` | `degraded` | `down`
+  - Top-level `outage`: `true` only for a declared outage or an in-progress incident with impact `outage`
+  - `components.<name>.status`: `ok` | `degraded` | `down`
+  - `incidents[]`: `status` is `in_progress` | `resolved`; `impact` is `none` | `degraded` | `outage`
+
+## Act on each state
+
+- `ok`: the component works. A failed call is about that call; read its error.
+- `degraded`: the component works but slowly or with some failures. Retry with the waits below, and tell the user if it keeps failing.
+- `down`: the component is unavailable. Stop retrying that surface and tell the user.
+
+If `outage` is `true`, treat StaySecure as down for agent work: stop write actions (`start_scan`, `create_project`, `update_finding_status`, and similar) and tell the user.
+
+## Check each row
+
+Services:
+
+- API: Public HTTP API (`https://staysecure.sh/api/v1`, `Authorization: Bearer ss_live_…`). During a `down` state, stop and tell the user StaySecure API is down rather than retrying in a loop.
+- MCP: StaySecure MCP (`https://staysecure.sh/mcp`, `Authorization: Bearer ss_mcp_…`). During a `down` state the tools do not answer, while the REST API can still be up. Do not reuse `ss_live_` keys on MCP.
+
+Platform:
+
+- Database / Cache / Server: core platform dependencies for API and MCP. If these are `down`, both agent surfaces can fail.
+- Queue: scan jobs and background work. During `degraded` or `down`, `start_scan` may accept work but scans stay queued or delayed — poll `get_scan` / list scans instead of starting many scans.
+- Notifications: email and in-app notification delivery. An outage here does not usually block MCP tool reads; writes and alerts may lag.
+- Agents: Rook / Pawn agent catalog availability (versions on the status page). A degraded agent catalog does not by itself mean your project's scans are down.
+
+## Wait between tries
+
+- Read `https://staysecure.sh/api/health` once before a retry storm. If overall `status` is `down` or `outage` is `true`, stop and tell the user.
+- After a failed MCP or API call while health is `ok` or `degraded`: wait about 1 second, then retry; double the wait after each failure up to 30 seconds, and pick a random wait between half and all of that interval so many agents do not retry together.
+- `start_scan` is asynchronous. Poll `get_scan` (or list scans) instead of calling `start_scan` again for the same intent.
+- Prefer one `list_findings` / `get_finding` refresh before commit or push checks; do not hammer findings endpoints in a tight loop.
+- Cap ordinary MCP/API calls at about 30 seconds each. If the call times out while health still reads `ok`, treat it as that call's failure, not a platform outage, unless health then flips.
+
+## Report a problem
+
+If a call keeps failing while every component reads `ok` and `outage` is `false`, email hi@staysecure.sh with the workspace or project id, the tool or endpoint, the time (UTC), and the error you got.

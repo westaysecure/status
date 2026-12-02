@@ -1,0 +1,95 @@
+@import "tailwindcss";
+
+@theme {
+  --color-canvas: #000000;
+  --color-panel: #0a0a0a;
+  --color-muted: #141414;
+  --radius-ss: 2px;
+  --font-sans: "Manrope", ui-sans-serif, system-ui, sans-serif;
+}
+
+:root {
+  --ds-canvas: #000000;
+  --ds-panel: #0a0a0a;
+  --ds-muted-panel: #141414;
+  --ds-border: rgb(255 255 255 / 0.1);
+  --ds-border-soft: rgb(255 255 255 / 0.15);
+  --ds-lift-1: rgb(255 255 255 / 0.03);
+  --ds-lift-2: rgb(255 255 255 / 0.04);
+  --ds-lift-3: rgb(255 255 255 / 0.06);
+  --ds-fg: #ffffff;
+  --ds-fg-80: rgb(255 255 255 / 0.8);
+  --ds-fg-70: rgb(255 255 255 / 0.7);
+  --ds-fg-55: rgb(255 255 255 / 0.55);
+  --ds-fg-45: rgb(255 255 255 / 0.45);
+  --ds-fg-35: rgb(255 255 255 / 0.35);
+  --ds-fg-25: rgb(255 255 255 / 0.25);
+  --ds-ok: #34d399;
+  --ds-degraded: #fbbf24;
+  --ds-down: #f87171;
+}
+
+html,
+body {
+  background: #000 !important;
+  color: #fff;
+}
+
+.site-noise {
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  width: 100%;
+  height: 100%;
+  opacity: 0.22;
+  mix-blend-mode: overlay;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site-noise {
+    opacity: 0.14;
+  }
+
+  .pulse-dot {
+    animation: none !important;
+  }
+}
+
+.pulse-dot {
+  animation: ds-breathe 1440ms ease-in-out infinite;
+}
+
+@keyframes ds-breathe {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  55% {
+    opacity: 1;
+  }
+}
+
+.enter {
+  animation: dashboard-enter 377ms ease-out both;
+}
+
+.history-day-btn {
+  cursor: pointer;
+}
+
+.history-day:hover .history-day-btn,
+.history-day:focus-within .history-day-btn {
+  opacity: 1 !important;
+}
+
+@keyframes dashboard-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
