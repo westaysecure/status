@@ -66,23 +66,31 @@ function formatDualTime(iso) {
     return "—";
   }
 
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return iso;
+  }
+
   try {
-    const date = new Date(iso);
     const local = new Intl.DateTimeFormat(undefined, {
-      dateStyle: "medium",
-      timeStyle: "short",
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
       timeZoneName: "short",
     }).format(date);
     const utc = new Intl.DateTimeFormat("en-US", {
-      dateStyle: "medium",
-      timeStyle: "short",
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
       timeZone: "UTC",
       timeZoneName: "short",
     }).format(date);
 
     return `${local} · ${utc}`;
   } catch {
-    return iso;
+    return formatTime(iso);
   }
 }
 
