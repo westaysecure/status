@@ -17,7 +17,7 @@ One public JSON endpoint, no key required. The status page refreshes it about ev
   - Top-level `status`: `ok` | `degraded` | `down`
   - Top-level `outage`: `true` only for a declared outage or an in-progress incident with impact `outage`
   - `components.<name>.status`: `ok` | `degraded` | `down`
-  - `incidents[]`: `status` is `in_progress` | `resolved`; `impact` is `none` | `degraded` | `outage`
+  - `incidents[]`: `status` is `in_progress` | `resolved`; `impact` is `none` | `degraded` | `outage`; optional `component` names the affected row (`api`, `mcp`, `queue`, …)
 
 ## Act on each state
 

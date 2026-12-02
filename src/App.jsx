@@ -61,6 +61,40 @@ function formatTime(iso) {
   }
 }
 
+function formatDualTime(iso) {
+  if (!iso) {
+    return "—";
+  }
+
+  try {
+    const date = new Date(iso);
+    const local = new Intl.DateTimeFormat(undefined, {
+      dateStyle: "medium",
+      timeStyle: "short",
+      timeZoneName: "short",
+    }).format(date);
+    const utc = new Intl.DateTimeFormat("en-US", {
+      dateStyle: "medium",
+      timeStyle: "short",
+      timeZone: "UTC",
+      timeZoneName: "short",
+    }).format(date);
+
+    return `${local} · ${utc}`;
+  } catch {
+    return iso;
+  }
+}
+
+function formatCompactDay(date) {
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(date);
+}
+
 function formatDayLabel(date) {
   return new Intl.DateTimeFormat(undefined, {
     weekday: "short",
@@ -69,6 +103,55 @@ function formatDayLabel(date) {
     year: "numeric",
   }).format(date);
 }
+
+function formatDuration(startedAt, endedAt) {
+  if (!startedAt || !endedAt) {
+    return null;
+  }
+
+  const start = new Date(startedAt).getTime();
+  const end = new Date(endedAt).getTime();
+  if (Number.isNaN(start) || Number.isNaN(end) || end < start) {
+    return null;
+  }
+
+  const minutes = Math.max(1, Math.round((end - start) / 60000));
+  if (minutes < 60) {
+    return `Lasted ${minutes} min`;
+  }
+
+  const hours = Math.floor(minutes / 60);
+  const rem = minutes % 60;
+  return rem === 0 ? `Lasted ${hours} hr` : `Lasted ${hours} hr ${rem} min`;
+}
+
+function impactLabel(impact) {
+  if (impact === "outage") {
+    return "Major outage";
+  }
+  if (impact === "degraded") {
+    return "Degraded";
+  }
+  return "Notice";
+}
+
+function componentLabel(component) {
+  if (!component) {
+    return null;
+  }
+  return COMPONENT_LABELS[component] || component;
+}
+
+const SERVICE_LINKS = {
+  api: {
+    href: "https://staysecure.sh/api",
+    label: "staysecure.sh/api",
+  },
+  mcp: {
+    href: "https://staysecure.sh/mcp",
+    label: "staysecure.sh/mcp",
+  },
+};
 
 function startOfUtcDay(date) {
   return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
@@ -437,7 +520,57 @@ function ServicesPanel({ components, loading }) {
   return (
     <section className="enter rounded-ss border border-white/10 bg-panel p-[21px]">
       <h2 className="text-[13px] font-semibold text-white/80">Services</h2>
-      <ComponentList keys={serviceKeys} components={components} loading={loading} />
+      <div className="mt-[21px] divide-y divide-white/10 border-t border-white/10">
+        {loading
+          ? serviceKeys.map((key) => (
+              <div key={key} className="flex items-center justify-between gap-[13px] py-[13px]">
+                <div className="h-[13px] w-[89px] animate-pulse bg-white/[0.06]" />
+                <div className="h-[13px] w-[55px] animate-pulse bg-white/[0.04]" />
+              </div>
+            ))
+          : serviceKeys.map((key) => {
+              const component = components?.[key];
+              const meta = statusMeta(component?.status || "down");
+              const latency =
+                typeof component?.latency_ms === "number"
+                  ? `${component.latency_ms.toFixed(1)} ms`
+                  : null;
+              const link = SERVICE_LINKS[key];
+
+              return (
+                <div key={key} className="flex items-center justify-between gap-[13px] py-[13px]">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-[8px]">
+                      <p className="text-[13px] font-medium text-white/80">
+                        {COMPONENT_LABELS[key] || key}
+                      </p>
+                      {latency ? (
+                        <span className="rounded-ss border border-white/10 bg-white/[0.04] px-[8px] py-[3px] text-[10px] font-medium text-white/45">
+                          {latency}
+                        </span>
+                      ) : null}
+                    </div>
+                    {link ? (
+                      <a
+                        href={link.href}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="mt-[5px] inline-block text-[12px] text-white/35 transition-colors hover:text-white/60"
+                      >
+                        {link.label}
+                      </a>
+                    ) : null}
+                  </div>
+                  <div className="flex shrink-0 items-center gap-[8px]">
+                    <StatusDot status={component?.status || "down"} />
+                    <span className="text-[13px]" style={{ color: meta.color }}>
+                      {meta.label}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+      </div>
     </section>
   );
 }
@@ -525,7 +658,125 @@ function AgentsPanel({ agentsComponent }) {
   );
 }
 
+function buildIncidentUpdates(incident) {
+  const label = componentLabel(incident.component) || "Service";
+  const updates = [];
+
+  if (incident.status === "resolved" && incident.resolved_at) {
+    updates.push({
+      id: `${incident.id}-resolved`,
+      label: "Resolved",
+      tone: "resolved",
+      at: incident.resolved_at,
+      body: `${label} is working normally again.`,
+    });
+  }
+
+  if (incident.started_at) {
+    updates.push({
+      id: `${incident.id}-started`,
+      label: incident.status === "resolved" ? "Maintenance" : "Investigating",
+      tone: incident.status === "resolved" ? "neutral" : "active",
+      at: incident.started_at,
+      body: incident.summary,
+    });
+  }
+
+  return updates;
+}
+
+function groupIncidentsByDay(incidents = []) {
+  const today = startOfUtcDay(new Date());
+  const groups = new Map();
+
+  groups.set(today.toISOString(), {
+    date: today,
+    label: formatCompactDay(today),
+    incidents: [],
+  });
+
+  for (const incident of incidents) {
+    if (!incident?.started_at) {
+      continue;
+    }
+
+    const startedAt = new Date(incident.started_at);
+    if (Number.isNaN(startedAt.getTime())) {
+      continue;
+    }
+
+    const day = startOfUtcDay(startedAt);
+    const key = day.toISOString();
+    if (!groups.has(key)) {
+      groups.set(key, {
+        date: day,
+        label: formatCompactDay(day),
+        incidents: [],
+      });
+    }
+    groups.get(key).incidents.push(incident);
+  }
+
+  return [...groups.values()]
+    .map((group) => ({
+      ...group,
+      incidents: [...group.incidents].sort((a, b) => {
+        const aTime = new Date(a.started_at || 0).getTime();
+        const bTime = new Date(b.started_at || 0).getTime();
+        return bTime - aTime;
+      }),
+    }))
+    .sort((a, b) => b.date.getTime() - a.date.getTime());
+}
+
+function IncidentUpdateRow({ update }) {
+  const labelColor =
+    update.tone === "resolved"
+      ? "var(--ds-ok)"
+      : update.tone === "active"
+        ? "var(--ds-degraded)"
+        : "rgba(255,255,255,0.8)";
+
+  return (
+    <div className="grid gap-[8px] py-[13px] sm:grid-cols-[144px_minmax(0,1fr)] sm:gap-[21px]">
+      <div>
+        <p className="text-[13px] font-semibold" style={{ color: labelColor }}>
+          {update.label}
+        </p>
+        <p className="mt-[3px] text-[11px] leading-snug text-white/35">{formatDualTime(update.at)}</p>
+      </div>
+      <p className="text-[13px] leading-relaxed text-white/55">{update.body}</p>
+    </div>
+  );
+}
+
+function IncidentCard({ incident }) {
+  const service = componentLabel(incident.component);
+  const duration = formatDuration(
+    incident.started_at,
+    incident.resolved_at || (incident.status === "in_progress" ? new Date().toISOString() : null),
+  );
+  const metaParts = [impactLabel(incident.impact), duration, service].filter(Boolean);
+  const updates = buildIncidentUpdates(incident);
+
+  return (
+    <article className="rounded-ss border border-white/10 bg-white/[0.03] px-[16px] py-[13px] sm:px-[21px]">
+      <div className="border-b border-white/10 pb-[13px]">
+        <h3 className="text-[15px] font-semibold leading-snug text-white/90">{incident.title}</h3>
+        <p className="mt-[5px] text-[12px] text-white/40">{metaParts.join(" · ")}</p>
+      </div>
+      <div className="divide-y divide-white/10">
+        {updates.map((update) => (
+          <IncidentUpdateRow key={update.id} update={update} />
+        ))}
+      </div>
+    </article>
+  );
+}
+
 function IncidentsPanel({ incidents = [], outage }) {
+  const days = groupIncidentsByDay(incidents);
+
   return (
     <section className="enter rounded-ss border border-white/10 bg-panel p-[21px]">
       <div className="flex items-center justify-between gap-[13px]">
@@ -537,51 +788,25 @@ function IncidentsPanel({ incidents = [], outage }) {
         )}
       </div>
 
-      {incidents.length === 0 ? (
-        <p className="mt-[21px] border-t border-white/10 pt-[21px] text-[13px] text-white/45">
-          No incidents reported.
-        </p>
-      ) : (
-        <ul className="mt-[21px] space-y-[13px] border-t border-white/10 pt-[21px]">
-          {incidents.map((incident) => {
-            const impact =
-              incident.impact === "outage"
-                ? "down"
-                : incident.impact === "degraded"
-                  ? "degraded"
-                  : "ok";
-            const meta = statusMeta(impact);
-            const statusLabel = incident.status === "resolved" ? "Resolved" : "In progress";
-
-            return (
-              <li
-                key={incident.id}
-                className="rounded-ss border border-white/10 bg-white/[0.03] p-[21px]"
-              >
-                <div className="flex flex-wrap items-center gap-[8px]">
-                  <StatusDot status={impact} />
-                  <span className="text-[13px] font-medium" style={{ color: meta.color }}>
-                    {statusLabel}
-                  </span>
-                  <span className="text-[13px] text-white/25">·</span>
-                  <span className="text-[13px] text-white/45">{meta.label}</span>
-                </div>
-                <h3 className="mt-[13px] text-[21px] font-semibold leading-snug text-white">
-                  {incident.title}
-                </h3>
-                <p className="mt-[8px] max-w-[34rem] text-[13px] leading-relaxed text-white/55">
-                  {incident.summary}
-                </p>
-                <p className="mt-[13px] text-[13px] text-white/35">
-                  Started {formatTime(incident.started_at)}
-                  {incident.updated_at ? ` · Updated ${formatTime(incident.updated_at)}` : ""}
-                  {incident.resolved_at ? ` · Resolved ${formatTime(incident.resolved_at)}` : ""}
-                </p>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      <div className="mt-[21px] space-y-[21px] border-t border-white/10 pt-[21px]">
+        {days.map((day) => (
+          <div
+            key={day.date.toISOString()}
+            className="grid gap-[13px] sm:grid-cols-[89px_minmax(0,1fr)] sm:gap-[21px]"
+          >
+            <p className="pt-[2px] text-[13px] font-medium text-white/45">{day.label}</p>
+            <div className="min-w-0 space-y-[13px]">
+              {day.incidents.length === 0 ? (
+                <p className="text-[13px] text-white/45">No incidents reported.</p>
+              ) : (
+                day.incidents.map((incident) => (
+                  <IncidentCard key={incident.id} incident={incident} />
+                ))
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
     </section>
   );
 }
