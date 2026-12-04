@@ -669,6 +669,9 @@ function AgentsPanel({ agentsComponent }) {
 function buildIncidentUpdates(incident) {
   const label = componentLabel(incident.component) || "Service";
   const updates = [];
+  const isMaintenance =
+    typeof incident.title === "string" &&
+    incident.title.toLowerCase().includes("maintenance");
 
   if (incident.status === "resolved" && incident.resolved_at) {
     updates.push({
@@ -676,14 +679,18 @@ function buildIncidentUpdates(incident) {
       label: "Resolved",
       tone: "resolved",
       at: incident.resolved_at,
-      body: `${label} is working normally again.`,
+      body:
+        typeof incident.resolved_summary === "string" &&
+        incident.resolved_summary.trim() !== ""
+          ? incident.resolved_summary.trim()
+          : `${label} is working normally again.`,
     });
   }
 
   if (incident.started_at) {
     updates.push({
       id: `${incident.id}-started`,
-      label: incident.status === "resolved" ? "Maintenance" : "Investigating",
+      label: isMaintenance ? "Maintenance" : "Investigating",
       tone: incident.status === "resolved" ? "neutral" : "active",
       at: incident.started_at,
       body: incident.summary,
