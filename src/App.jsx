@@ -53,16 +53,19 @@ function statusMeta(status) {
   return STATUS_META[status] || STATUS_META.down;
 }
 
+const DATE_LOCALE = "en-US";
+
 function formatCheckedAt(iso) {
   if (!iso) {
     return "—";
   }
   try {
-    return new Intl.DateTimeFormat(undefined, {
+    return new Intl.DateTimeFormat(DATE_LOCALE, {
       month: "short",
       day: "numeric",
       hour: "numeric",
       minute: "2-digit",
+      hour12: true,
     }).format(new Date(iso));
   } catch {
     return iso;
@@ -79,7 +82,7 @@ function formatLocalTime(iso) {
     return iso;
   }
   try {
-    return new Intl.DateTimeFormat(undefined, {
+    return new Intl.DateTimeFormat(DATE_LOCALE, {
       hour: "numeric",
       minute: "2-digit",
       hour12: true,
@@ -90,22 +93,22 @@ function formatLocalTime(iso) {
 }
 
 function formatMonthHeading(year, monthIndex) {
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat(DATE_LOCALE, {
     month: "long",
     year: year === new Date().getFullYear() ? undefined : "numeric",
   }).format(new Date(year, monthIndex, 1));
 }
 
 function formatDayNumber(date) {
-  return new Intl.DateTimeFormat(undefined, { day: "2-digit" }).format(date);
+  return new Intl.DateTimeFormat(DATE_LOCALE, { day: "2-digit" }).format(date);
 }
 
 function formatWeekday(date) {
-  return new Intl.DateTimeFormat(undefined, { weekday: "short" }).format(date);
+  return new Intl.DateTimeFormat(DATE_LOCALE, { weekday: "short" }).format(date);
 }
 
 function formatDayLabel(date) {
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat(DATE_LOCALE, {
     weekday: "short",
     month: "short",
     day: "numeric",
