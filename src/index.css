@@ -1,25 +1,24 @@
 @import "tailwindcss";
 
 @theme {
-  --color-canvas: #000000;
-  --color-panel: #0a0a0a;
-  --color-muted: #141414;
+  --color-canvas: var(--ds-canvas);
+  --color-panel: var(--ds-panel);
   --radius-ss: 2px;
   --font-sans: "Manrope", ui-sans-serif, system-ui, sans-serif;
 }
 
-:root {
+:root,
+html[data-theme="dark"] {
+  color-scheme: dark;
   --ds-canvas: #000000;
   --ds-panel: #0a0a0a;
   --ds-muted-panel: #141414;
   --ds-border: rgb(255 255 255 / 0.1);
-  --ds-border-soft: rgb(255 255 255 / 0.15);
-  --ds-lift-1: rgb(255 255 255 / 0.03);
-  --ds-lift-2: rgb(255 255 255 / 0.04);
-  --ds-lift-3: rgb(255 255 255 / 0.06);
+  --ds-border-soft: rgb(255 255 255 / 0.14);
+  --ds-lift: rgb(255 255 255 / 0.03);
   --ds-fg: #ffffff;
+  --ds-fg-90: rgb(255 255 255 / 0.9);
   --ds-fg-80: rgb(255 255 255 / 0.8);
-  --ds-fg-70: rgb(255 255 255 / 0.7);
   --ds-fg-55: rgb(255 255 255 / 0.55);
   --ds-fg-45: rgb(255 255 255 / 0.45);
   --ds-fg-35: rgb(255 255 255 / 0.35);
@@ -27,12 +26,44 @@
   --ds-ok: #34d399;
   --ds-degraded: #fbbf24;
   --ds-down: #f87171;
+  --ds-bar-ok: #34d399;
+  --ds-bar-degraded: #f59e0b;
+  --ds-bar-down: #ef4444;
+  --ds-header-bg: rgb(0 0 0 / 0.9);
+  --ds-tooltip-bg: #0a0a0a;
+  --ds-noise: 0.22;
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
+  --ds-canvas: #f7f7f5;
+  --ds-panel: #ffffff;
+  --ds-muted-panel: #f0efeb;
+  --ds-border: rgb(0 0 0 / 0.08);
+  --ds-border-soft: rgb(0 0 0 / 0.12);
+  --ds-lift: rgb(0 0 0 / 0.02);
+  --ds-fg: #111111;
+  --ds-fg-90: rgb(17 17 17 / 0.92);
+  --ds-fg-80: rgb(17 17 17 / 0.82);
+  --ds-fg-55: rgb(17 17 17 / 0.55);
+  --ds-fg-45: rgb(17 17 17 / 0.45);
+  --ds-fg-35: rgb(17 17 17 / 0.35);
+  --ds-fg-25: rgb(17 17 17 / 0.25);
+  --ds-ok: #059669;
+  --ds-degraded: #d97706;
+  --ds-down: #dc2626;
+  --ds-bar-ok: #10b981;
+  --ds-bar-degraded: #f59e0b;
+  --ds-bar-down: #ef4444;
+  --ds-header-bg: rgb(247 247 245 / 0.92);
+  --ds-tooltip-bg: #ffffff;
+  --ds-noise: 0.08;
 }
 
 html,
 body {
-  background: #000 !important;
-  color: #fff;
+  background: var(--ds-canvas) !important;
+  color: var(--ds-fg);
 }
 
 .site-noise {
@@ -42,13 +73,18 @@ body {
   z-index: 70;
   width: 100%;
   height: 100%;
-  opacity: 0.22;
+  opacity: var(--ds-noise);
   mix-blend-mode: overlay;
+}
+
+html[data-theme="light"] .logo-mark,
+html[data-theme="light"] .agent-mark {
+  filter: invert(1);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .site-noise {
-    opacity: 0.14;
+    opacity: 0.1;
   }
 
   .pulse-dot {
@@ -71,7 +107,7 @@ body {
 }
 
 .enter {
-  animation: dashboard-enter 377ms ease-out both;
+  animation: dashboard-enter 280ms ease-out both;
 }
 
 .history-day-btn {
@@ -86,7 +122,7 @@ body {
 @keyframes dashboard-enter {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
