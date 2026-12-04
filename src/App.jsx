@@ -472,6 +472,24 @@ function StatusDot({ status, size = 7 }) {
   );
 }
 
+function ThemeIcon({ theme }) {
+  // Show the mode you can switch to.
+  if (theme === "light") {
+    return (
+      <svg viewBox="0 0 16 16" className="h-[14px] w-[14px]" aria-hidden="true" fill="currentColor">
+        <path d="M9.3 1.4a6.4 6.4 0 1 0 5.3 9.7A5.1 5.1 0 0 1 9.3 1.4Z" />
+      </svg>
+    );
+  }
+
+  return (
+    <svg viewBox="0 0 16 16" className="h-[14px] w-[14px]" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5">
+      <path d="M8 1.5v1.2M8 13.3v1.2M1.5 8h1.2M13.3 8h1.2M3.2 3.2l.85.85M12 12l.85.85M12.85 3.2 12 4.05M4.05 12l-.85.85" strokeLinecap="round" />
+      <circle cx="8" cy="8" r="2.6" />
+    </svg>
+  );
+}
+
 function Header({ theme, onToggleTheme }) {
   return (
     <header
@@ -494,30 +512,20 @@ function Header({ theme, onToggleTheme }) {
             Status
           </span>
         </div>
-        <div className="flex items-center gap-[12px]">
-          <button
-            type="button"
-            onClick={onToggleTheme}
-            className="rounded-ss border px-[10px] py-[5px] text-[12px] transition-colors"
-            style={{
-              borderColor: "var(--ds-border)",
-              color: "var(--ds-fg-55)",
-              background: "var(--ds-lift)",
-            }}
-            aria-label={theme === "light" ? "Switch to dark mode" : "Switch to light mode"}
-          >
-            {theme === "light" ? "Dark" : "Light"}
-          </button>
-          <a
-            href="https://www.staysecure.sh"
-            target="_blank"
-            rel="noreferrer"
-            className="text-[12px] transition-opacity hover:opacity-80"
-            style={{ color: "var(--ds-fg-55)" }}
-          >
-            staysecure.sh
-          </a>
-        </div>
+        <button
+          type="button"
+          onClick={onToggleTheme}
+          className="inline-flex h-[30px] w-[30px] items-center justify-center rounded-ss border transition-opacity hover:opacity-80"
+          style={{
+            borderColor: "var(--ds-border)",
+            color: "var(--ds-fg-55)",
+            background: "var(--ds-lift)",
+          }}
+          aria-label={theme === "light" ? "Switch to dark mode" : "Switch to light mode"}
+          title={theme === "light" ? "Dark mode" : "Light mode"}
+        >
+          <ThemeIcon theme={theme} />
+        </button>
       </div>
     </header>
   );
@@ -629,7 +637,7 @@ function StatusRow({ title, subtitle, status, leading }) {
 
 function ComponentList({ keys, components, loading }) {
   return (
-    <div className="mt-[12px] divide-y border-t" style={{ borderColor: "var(--ds-border)" }}>
+    <div className="row-list mt-[12px] border-t" style={{ borderColor: "var(--ds-border)" }}>
       {loading
         ? keys.map((key) => (
             <div key={key} className="flex items-center justify-between gap-[10px] py-[10px]">
@@ -679,7 +687,7 @@ function ServicesPanel({ components, loading }) {
       <h2 className="text-[12px] font-semibold" style={{ color: "var(--ds-fg-80)" }}>
         Services
       </h2>
-      <div className="mt-[12px] divide-y border-t" style={{ borderColor: "var(--ds-border)" }}>
+      <div className="row-list mt-[12px] border-t" style={{ borderColor: "var(--ds-border)" }}>
         {loading
           ? serviceKeys.map((key) => (
               <div key={key} className="flex items-center justify-between gap-[10px] py-[10px]">
@@ -801,7 +809,7 @@ function AgentsPanel({ agentsComponent }) {
           </span>
         </div>
       </div>
-      <div className="mt-[12px] divide-y border-t" style={{ borderColor: "var(--ds-border)" }}>
+      <div className="row-list mt-[12px] border-t" style={{ borderColor: "var(--ds-border)" }}>
         {agents.length === 0 ? (
           <p className="py-[10px] text-[12px]" style={{ color: "var(--ds-fg-45)" }}>
             No agents reported.
@@ -897,7 +905,7 @@ function IncidentCard({ incident }) {
           <p className="mt-[3px] text-[11px]" style={{ color: "var(--ds-fg-35)" }}>
             {metaParts.join(" · ")}
           </p>
-          <div className="mt-[4px] divide-y" style={{ borderColor: "var(--ds-border)" }}>
+          <div className="row-list mt-[4px]">
             {updates.map((update) => (
               <IncidentUpdateRow key={update.id} update={update} />
             ))}

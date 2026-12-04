@@ -39,8 +39,8 @@ html[data-theme="light"] {
   --ds-canvas: #f7f7f5;
   --ds-panel: #ffffff;
   --ds-muted-panel: #f0efeb;
-  --ds-border: rgb(0 0 0 / 0.08);
-  --ds-border-soft: rgb(0 0 0 / 0.12);
+  --ds-border: rgb(0 0 0 / 0.06);
+  --ds-border-soft: rgb(0 0 0 / 0.1);
   --ds-lift: rgb(0 0 0 / 0.02);
   --ds-fg: #111111;
   --ds-fg-90: rgb(17 17 17 / 0.92);
@@ -108,6 +108,11 @@ html[data-theme="light"] .agent-mark {
 
 .enter {
   animation: dashboard-enter 280ms ease-out both;
+}
+
+/* Soft hairlines — avoid Tailwind divide-y (was painting bright white seams). */
+.row-list > * + * {
+  border-top: 1px solid var(--ds-border);
 }
 
 .history-day-btn {
